@@ -117,6 +117,32 @@ async fn main() -> anyhow::Result<()> {
             store.save_book(&id, &book)?;
             println!("Note added to {}", id);
         }
+        delilah::cli::Command::Import { file } => {
+            let filename = file.file_name()
+                .and_then(|f| f.to_str())
+                .unwrap_or("");
+            let contents = std::fs::read_to_string(&file)?;
+
+            if filename.ends_with(".csv") {
+                anyhow::bail!("Goodreads CSV import not yet implemented");
+            }
+
+            let category = delilah::import::category_from_filename(filename)
+                .unwrap_or_else(|| "uncategorized".to_string());
+            let books = delilah::import::parse_books_markdown(&contents, &category)?;
+
+            let mut added = 0;
+            for book in &books {
+                let id = delilah::cli::slugify(&book.title);
+                if store.load_book(&id).is_ok() {
+                    println!("Skipped (exists): {}", id);
+                    continue;
+                }
+                store.save_book(&id, book)?;
+                added += 1;
+            }
+            println!("Imported {} books from {}", added, filename);
+        }
         delilah::cli::Command::Connect { source, target, relationship, reason } => {
             // Verify target exists
             store.load_book(&target)?;

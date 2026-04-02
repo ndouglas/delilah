@@ -37,6 +37,11 @@ pub enum Command {
         /// Note text
         text: String,
     },
+    /// Import books from a markdown file or Goodreads CSV
+    Import {
+        /// Path to file to import
+        file: std::path::PathBuf,
+    },
     /// Connect two books with a relationship
     Connect {
         /// Source book ID
