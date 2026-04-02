@@ -44,6 +44,70 @@ async fn main() -> anyhow::Result<()> {
             store.save_book(&id, &book)?;
             println!("Added: {}", id);
         }
+        delilah::cli::Command::List { category, tag } => {
+            let books = store.load_all_books()?;
+            let filtered: Vec<_> = books.iter()
+                .filter(|(_, b)| {
+                    category.as_ref().map_or(true, |c| &b.category == c)
+                        && tag.as_ref().map_or(true, |t| b.tags.contains(t))
+                })
+                .collect();
+            if filtered.is_empty() {
+                println!("No books found.");
+            } else {
+                for (id, book) in &filtered {
+                    println!("{:<30} {:<30} {}", id, book.title, book.author);
+                }
+            }
+        }
+        delilah::cli::Command::Show { id } => {
+            let book = store.load_book(&id)?;
+            println!("Title:    {}", book.title);
+            println!("Author:   {}", book.author);
+            println!("Category: {}", book.category);
+            if let Some(genre) = &book.genre {
+                println!("Genre:    {}", genre);
+            }
+            if let Some(pages) = book.pages {
+                println!("Pages:    {}", pages);
+            }
+            if let Some(year) = book.pub_year {
+                println!("Year:     {}", year);
+            }
+            if !book.tags.is_empty() {
+                println!("Tags:     {}", book.tags.join(", "));
+            }
+            if let Some(enrichment) = &book.enrichment {
+                println!("\n--- Enrichment ---");
+                if let Some(summary) = &enrichment.summary {
+                    println!("Summary:        {}", summary);
+                }
+                if let Some(why) = &enrichment.why_read {
+                    println!("Why read:       {}", why);
+                }
+                if let Some(value) = &enrichment.expected_value {
+                    println!("Expected value: {}", value);
+                }
+                if let Some(diff) = &enrichment.difficulty {
+                    println!("Difficulty:     {}", diff);
+                }
+                if let Some(hours) = enrichment.estimated_hours {
+                    println!("Est. hours:     {}", hours);
+                }
+            }
+            if !book.connections.is_empty() {
+                println!("\n--- Connections ---");
+                for conn in &book.connections {
+                    println!("  → {} ({:?}): {}", conn.target, conn.relationship, conn.reason);
+                }
+            }
+            if !book.notes.is_empty() {
+                println!("\n--- Notes ---");
+                for note in &book.notes {
+                    println!("  [{}] {}", note.date, note.text);
+                }
+            }
+        }
     }
 
     Ok(())

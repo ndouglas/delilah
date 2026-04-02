@@ -16,6 +16,20 @@ pub enum Command {
         #[arg(long)]
         genre: Option<String>,
     },
+    /// List books in the library
+    List {
+        /// Filter by category
+        #[arg(long)]
+        category: Option<String>,
+        /// Filter by tag
+        #[arg(long)]
+        tag: Option<String>,
+    },
+    /// Show details for a specific book
+    Show {
+        /// Book ID (filename stem)
+        id: String,
+    },
 }
 
 pub fn slugify(title: &str) -> String {
