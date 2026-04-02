@@ -30,6 +30,26 @@ pub enum Command {
         /// Book ID (filename stem)
         id: String,
     },
+    /// Add a note to a book
+    Note {
+        /// Book ID
+        id: String,
+        /// Note text
+        text: String,
+    },
+    /// Connect two books with a relationship
+    Connect {
+        /// Source book ID
+        source: String,
+        /// Target book ID
+        target: String,
+        /// Relationship type (leads_into, prerequisite, complements, alternative, deepens)
+        #[arg(long)]
+        relationship: String,
+        /// Reason for the connection
+        #[arg(long)]
+        reason: String,
+    },
 }
 
 pub fn slugify(title: &str) -> String {

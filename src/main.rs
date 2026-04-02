@@ -108,6 +108,34 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        delilah::cli::Command::Note { id, text } => {
+            let mut book = store.load_book(&id)?;
+            book.notes.push(delilah::model::book::Note {
+                text,
+                date: chrono::Local::now().date_naive(),
+            });
+            store.save_book(&id, &book)?;
+            println!("Note added to {}", id);
+        }
+        delilah::cli::Command::Connect { source, target, relationship, reason } => {
+            // Verify target exists
+            store.load_book(&target)?;
+
+            let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{}\"", relationship))
+                .map_err(|_| anyhow::anyhow!(
+                    "Invalid relationship type '{}'. Must be one of: leads_into, prerequisite, complements, alternative, deepens",
+                    relationship
+                ))?;
+
+            let mut book = store.load_book(&source)?;
+            book.connections.push(delilah::model::book::Connection {
+                target: target.clone(),
+                relationship: rel,
+                reason,
+            });
+            store.save_book(&source, &book)?;
+            println!("Connected {} → {}", source, target);
+        }
     }
 
     Ok(())
