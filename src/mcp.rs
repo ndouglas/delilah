@@ -115,19 +115,19 @@ impl SyncCache {
         category: Option<&str>,
         tag: Option<&str>,
     ) -> anyhow::Result<Vec<(String, String, String)>> {
-        self.0.lock().unwrap().list_books(category, tag)
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).list_books(category, tag)
     }
 
     fn search(&self, query: &str) -> anyhow::Result<Vec<(String, String, String)>> {
-        self.0.lock().unwrap().search(query)
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).search(query)
     }
 
     fn get_neighbors(&self, book_id: &str) -> anyhow::Result<Vec<(String, String, String)>> {
-        self.0.lock().unwrap().get_neighbors(book_id)
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get_neighbors(book_id)
     }
 
     fn rebuild(&self, store: &Store) -> anyhow::Result<()> {
-        self.0.lock().unwrap().rebuild(store)
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).rebuild(store)
     }
 }
 
@@ -307,7 +307,7 @@ impl DelilahServer {
         &self,
         Parameters(params): Parameters<AddBookParams>,
     ) -> Result<CallToolResult, ErrorData> {
-        let id = crate::cli::slugify(&params.title);
+        let id = crate::util::slugify(&params.title);
         let book = crate::model::book::Book {
             title: params.title,
             author: params.author.unwrap_or_else(|| "Unknown".to_string()),
