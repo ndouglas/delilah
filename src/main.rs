@@ -182,6 +182,115 @@ async fn main() -> anyhow::Result<()> {
             let count = store.list_book_ids()?.len();
             println!("Cache rebuilt with {} books", count);
         }
+        delilah::cli::Command::Enrich { id, category, all } => {
+            let api_key = std::env::var("ANTHROPIC_API_KEY")
+                .map_err(|_| anyhow::anyhow!("ANTHROPIC_API_KEY environment variable not set"))?;
+            let model = std::env::var("DELILAH_MODEL")
+                .unwrap_or_else(|_| "claude-sonnet-4-6".to_string());
+
+            let profile = store.load_profile().unwrap_or_else(|_| delilah::model::profile::Profile {
+                name: "Reader".to_string(),
+                background: "A curious reader".to_string(),
+                goals: vec![],
+                reading_style: None,
+                observations: vec![],
+            });
+
+            let book_ids: Vec<String> = if let Some(book_id) = id {
+                vec![book_id]
+            } else if all {
+                store.list_book_ids()?
+            } else if let Some(cat) = category {
+                store.load_all_books()?
+                    .into_iter()
+                    .filter(|(_, b)| b.category == cat)
+                    .map(|(id, _)| id)
+                    .collect()
+            } else {
+                anyhow::bail!("Specify a book ID, --all, or --category <name>");
+            };
+
+            for book_id in &book_ids {
+                let book = match store.load_book(book_id) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        println!("✗ {} ({})", book_id, e);
+                        continue;
+                    }
+                };
+
+                let neighbors: Vec<(String, String)> = book.connections.iter()
+                    .filter_map(|conn| {
+                        store.load_book(&conn.target).ok()
+                            .map(|b| (conn.target.clone(), b.title))
+                    })
+                    .collect();
+
+                let prompt = delilah::enrichment::build_enrichment_prompt(&book, &profile, &neighbors);
+
+                let response = match delilah::enrichment::call_claude(&prompt, &api_key, &model).await {
+                    Ok(r) => r,
+                    Err(e) => {
+                        println!("✗ {} ({})", book_id, e);
+                        continue;
+                    }
+                };
+
+                let enrichment = match delilah::enrichment::parse_enrichment_response(&response) {
+                    Ok(e) => e,
+                    Err(e) => {
+                        println!("✗ {} ({})", book_id, e);
+                        continue;
+                    }
+                };
+
+                let mut updated_book = book;
+                updated_book.enrichment = Some(enrichment);
+
+                match store.save_book(book_id, &updated_book) {
+                    Ok(_) => println!("✓ {}", book_id),
+                    Err(e) => println!("✗ {} ({})", book_id, e),
+                }
+            }
+        }
+        delilah::cli::Command::Profile => {
+            match store.load_profile() {
+                Ok(profile) => {
+                    println!("Name:       {}", profile.name);
+                    println!("Background: {}", profile.background);
+                    if !profile.goals.is_empty() {
+                        println!("Goals:");
+                        for goal in &profile.goals {
+                            println!("  - {}", goal);
+                        }
+                    }
+                    if let Some(style) = &profile.reading_style {
+                        println!("Reading Style:");
+                        if let Some(pref) = &style.preference {
+                            println!("  Preference:     {}", pref);
+                        }
+                        if let Some(len) = &style.session_length {
+                            println!("  Session length: {}", len);
+                        }
+                        if let Some(strength) = &style.strength {
+                            println!("  Strength:       {}", strength);
+                        }
+                        if let Some(weakness) = &style.weakness {
+                            println!("  Weakness:       {}", weakness);
+                        }
+                    }
+                    if !profile.observations.is_empty() {
+                        println!("Observations:");
+                        for obs in &profile.observations {
+                            println!("  - {}", obs);
+                        }
+                    }
+                }
+                Err(_) => {
+                    println!("No profile found. Create a profile.yaml in your data directory.");
+                }
+            }
+        }
     }
 
     Ok(())

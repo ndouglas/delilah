@@ -62,6 +62,19 @@ pub enum Command {
         /// Search query
         query: String,
     },
+    /// Enrich a book with LLM-generated metadata
+    Enrich {
+        /// Book ID to enrich (omit for --all or --category)
+        id: Option<String>,
+        /// Enrich all books in a category
+        #[arg(long)]
+        category: Option<String>,
+        /// Enrich all books
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show or edit the reader profile
+    Profile,
 }
 
 pub fn slugify(title: &str) -> String {
