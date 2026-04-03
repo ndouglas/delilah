@@ -75,6 +75,8 @@ pub enum Command {
     },
     /// Show or edit the reader profile
     Profile,
+    /// Start the MCP server (stdio transport)
+    Serve,
 }
 
 pub fn slugify(title: &str) -> String {

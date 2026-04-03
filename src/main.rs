@@ -253,6 +253,15 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        delilah::cli::Command::Serve => {
+            let store_arc = std::sync::Arc::new(store);
+            let mcp_cache = delilah::cache::Cache::new_memory()?;
+            if !store_arc.list_book_ids()?.is_empty() {
+                mcp_cache.rebuild(&store_arc)?;
+            }
+            let server = delilah::mcp::DelilahServer::new(store_arc, mcp_cache);
+            server.start().await?;
+        }
         delilah::cli::Command::Profile => {
             match store.load_profile() {
                 Ok(profile) => {
