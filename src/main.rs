@@ -253,6 +253,20 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
         }
+        delilah::cli::Command::Export { id, blog, bluesky } => {
+            let book = store.load_book(&id)?;
+            if blog {
+                println!("{}", delilah::export::format_blog_post(&id, &book));
+            } else if bluesky {
+                println!("{}", delilah::export::format_bluesky_post(&book));
+            } else {
+                anyhow::bail!("Specify --blog or --bluesky");
+            }
+        }
+        delilah::cli::Command::Report => {
+            let books = store.load_all_books()?;
+            println!("{}", delilah::export::format_report(&books));
+        }
         delilah::cli::Command::Serve => {
             let store_arc = std::sync::Arc::new(store);
             let mcp_cache = delilah::cache::Cache::new_memory()?;

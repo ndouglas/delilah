@@ -1,6 +1,7 @@
 pub mod cache;
 pub mod cli;
 pub mod enrichment;
+pub mod export;
 pub mod import;
 pub mod mcp;
 pub mod model;

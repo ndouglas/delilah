@@ -73,6 +73,19 @@ pub enum Command {
         #[arg(long)]
         all: bool,
     },
+    /// Export a book as blog post or social media content
+    Export {
+        /// Book ID
+        id: String,
+        /// Export as Hugo blog post
+        #[arg(long)]
+        blog: bool,
+        /// Export as BlueSky post
+        #[arg(long)]
+        bluesky: bool,
+    },
+    /// Show library statistics
+    Report,
     /// Show or edit the reader profile
     Profile,
     /// Start the MCP server (stdio transport)
