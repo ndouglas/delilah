@@ -1,4 +1,4 @@
-use delilah::model::book::{Book, Connection, Enrichment, Note, RelationshipType};
+use delilah::model::book::{Book, Connection, RelationshipType};
 use chrono::NaiveDate;
 
 #[test]
