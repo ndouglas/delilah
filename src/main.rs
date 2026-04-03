@@ -23,6 +23,12 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let data_dir = cli.data_dir.unwrap_or_else(default_data_dir);
     let store = delilah::store::Store::new(data_dir);
+    let cache = delilah::cache::Cache::new_memory()?;
+
+    // Rebuild cache on startup if books exist
+    if !store.list_book_ids()?.is_empty() {
+        cache.rebuild(&store)?;
+    }
 
     match cli.command {
         delilah::cli::Command::Add { title, author, category, genre } => {
@@ -42,21 +48,19 @@ async fn main() -> anyhow::Result<()> {
                 category: category.unwrap_or_else(|| "uncategorized".to_string()),
             };
             store.save_book(&id, &book)?;
+            cache.rebuild(&store)?;
             println!("Added: {}", id);
         }
         delilah::cli::Command::List { category, tag } => {
-            let books = store.load_all_books()?;
-            let filtered: Vec<_> = books.iter()
-                .filter(|(_, b)| {
-                    category.as_ref().map_or(true, |c| &b.category == c)
-                        && tag.as_ref().map_or(true, |t| b.tags.contains(t))
-                })
-                .collect();
-            if filtered.is_empty() {
+            let results = cache.list_books(
+                category.as_deref(),
+                tag.as_deref(),
+            )?;
+            if results.is_empty() {
                 println!("No books found.");
             } else {
-                for (id, book) in &filtered {
-                    println!("{:<30} {:<30} {}", id, book.title, book.author);
+                for (id, title, author) in &results {
+                    println!("{:<30} {:<30} {}", id, title, author);
                 }
             }
         }
@@ -117,6 +121,25 @@ async fn main() -> anyhow::Result<()> {
             store.save_book(&id, &book)?;
             println!("Note added to {}", id);
         }
+        delilah::cli::Command::Connect { source, target, relationship, reason } => {
+            store.load_book(&target)?;
+
+            let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{}\"", relationship))
+                .map_err(|_| anyhow::anyhow!(
+                    "Invalid relationship type '{}'. Must be one of: leads_into, prerequisite, complements, alternative, deepens",
+                    relationship
+                ))?;
+
+            let mut book = store.load_book(&source)?;
+            book.connections.push(delilah::model::book::Connection {
+                target: target.clone(),
+                relationship: rel,
+                reason,
+            });
+            store.save_book(&source, &book)?;
+            cache.rebuild(&store)?;
+            println!("Connected {} → {}", source, target);
+        }
         delilah::cli::Command::Import { file } => {
             let filename = file.file_name()
                 .and_then(|f| f.to_str())
@@ -141,26 +164,23 @@ async fn main() -> anyhow::Result<()> {
                 store.save_book(&id, book)?;
                 added += 1;
             }
+            cache.rebuild(&store)?;
             println!("Imported {} books from {}", added, filename);
         }
-        delilah::cli::Command::Connect { source, target, relationship, reason } => {
-            // Verify target exists
-            store.load_book(&target)?;
-
-            let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{}\"", relationship))
-                .map_err(|_| anyhow::anyhow!(
-                    "Invalid relationship type '{}'. Must be one of: leads_into, prerequisite, complements, alternative, deepens",
-                    relationship
-                ))?;
-
-            let mut book = store.load_book(&source)?;
-            book.connections.push(delilah::model::book::Connection {
-                target: target.clone(),
-                relationship: rel,
-                reason,
-            });
-            store.save_book(&source, &book)?;
-            println!("Connected {} → {}", source, target);
+        delilah::cli::Command::Search { query } => {
+            let results = cache.search(&query)?;
+            if results.is_empty() {
+                println!("No books matching '{}'", query);
+            } else {
+                for (id, title, author) in &results {
+                    println!("{:<30} {:<30} {}", id, title, author);
+                }
+            }
+        }
+        delilah::cli::Command::Rebuild => {
+            cache.rebuild(&store)?;
+            let count = store.list_book_ids()?.len();
+            println!("Cache rebuilt with {} books", count);
         }
     }
 

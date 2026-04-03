@@ -55,6 +55,13 @@ pub enum Command {
         #[arg(long)]
         reason: String,
     },
+    /// Rebuild the SQLite cache from YAML files
+    Rebuild,
+    /// Search books by text
+    Search {
+        /// Search query
+        query: String,
+    },
 }
 
 pub fn slugify(title: &str) -> String {
