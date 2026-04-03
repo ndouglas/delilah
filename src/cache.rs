@@ -69,7 +69,10 @@ impl Cache {
 
         for (id, book) in &books {
             for conn in &book.connections {
-                let rel_str = format!("{:?}", conn.relationship).to_lowercase();
+                let rel_str = serde_json::to_value(&conn.relationship)
+                    .ok()
+                    .and_then(|v| v.as_str().map(|s| s.to_string()))
+                    .unwrap_or_default();
                 self.conn.execute(
                     "INSERT OR IGNORE INTO connections (source_id, target_id, relationship, reason)
                      VALUES (?1, ?2, ?3, ?4)",

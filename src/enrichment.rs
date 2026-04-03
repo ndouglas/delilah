@@ -19,20 +19,20 @@ pub fn build_enrichment_prompt(
          Category: {}",
         profile.name,
         profile.background,
-        profile.goals.iter().map(|g| format!("- {}", g)).collect::<Vec<_>>().join("\n"),
+        profile.goals.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n"),
         book.title,
         book.author,
         book.category,
     );
 
     if let Some(genre) = &book.genre {
-        prompt.push_str(&format!("\nGenre: {}", genre));
+        prompt.push_str(&format!("\nGenre: {genre}"));
     }
 
     if !neighbors.is_empty() {
         prompt.push_str("\n\nNearby books in the library:");
         for (id, title) in neighbors {
-            prompt.push_str(&format!("\n- {} ({})", title, id));
+            prompt.push_str(&format!("\n- {title} ({id})"));
         }
     }
 
@@ -107,7 +107,7 @@ pub async fn call_claude(prompt: &str, api_key: &str, model: &str) -> Result<Str
     if !response.status().is_success() {
         let status = response.status();
         let body = response.text().await.unwrap_or_default();
-        anyhow::bail!("Claude API error {}: {}", status, body);
+        anyhow::bail!("Claude API error {status}: {body}");
     }
 
     let resp: ApiResponse = response.json().await.context("parsing Claude API response")?;

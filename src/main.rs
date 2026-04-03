@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
             };
             store.save_book(&id, &book)?;
             cache.rebuild(&store)?;
-            println!("Added: {}", id);
+            println!("Added: {id}");
         }
         delilah::cli::Command::List { category, tag } => {
             let results = cache.list_books(
@@ -60,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
                 println!("No books found.");
             } else {
                 for (id, title, author) in &results {
-                    println!("{:<30} {:<30} {}", id, title, author);
+                    println!("{id:<30} {title:<30} {author}");
                 }
             }
         }
@@ -70,13 +70,13 @@ async fn main() -> anyhow::Result<()> {
             println!("Author:   {}", book.author);
             println!("Category: {}", book.category);
             if let Some(genre) = &book.genre {
-                println!("Genre:    {}", genre);
+                println!("Genre:    {genre}");
             }
             if let Some(pages) = book.pages {
-                println!("Pages:    {}", pages);
+                println!("Pages:    {pages}");
             }
             if let Some(year) = book.pub_year {
-                println!("Year:     {}", year);
+                println!("Year:     {year}");
             }
             if !book.tags.is_empty() {
                 println!("Tags:     {}", book.tags.join(", "));
@@ -84,19 +84,19 @@ async fn main() -> anyhow::Result<()> {
             if let Some(enrichment) = &book.enrichment {
                 println!("\n--- Enrichment ---");
                 if let Some(summary) = &enrichment.summary {
-                    println!("Summary:        {}", summary);
+                    println!("Summary:        {summary}");
                 }
                 if let Some(why) = &enrichment.why_read {
-                    println!("Why read:       {}", why);
+                    println!("Why read:       {why}");
                 }
                 if let Some(value) = &enrichment.expected_value {
-                    println!("Expected value: {}", value);
+                    println!("Expected value: {value}");
                 }
                 if let Some(diff) = &enrichment.difficulty {
-                    println!("Difficulty:     {}", diff);
+                    println!("Difficulty:     {diff}");
                 }
                 if let Some(hours) = enrichment.estimated_hours {
-                    println!("Est. hours:     {}", hours);
+                    println!("Est. hours:     {hours}");
                 }
             }
             if !book.connections.is_empty() {
@@ -119,15 +119,14 @@ async fn main() -> anyhow::Result<()> {
                 date: chrono::Local::now().date_naive(),
             });
             store.save_book(&id, &book)?;
-            println!("Note added to {}", id);
+            println!("Note added to {id}");
         }
         delilah::cli::Command::Connect { source, target, relationship, reason } => {
             store.load_book(&target)?;
 
-            let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{}\"", relationship))
+            let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{relationship}\""))
                 .map_err(|_| anyhow::anyhow!(
-                    "Invalid relationship type '{}'. Must be one of: leads_into, prerequisite, complements, alternative, deepens",
-                    relationship
+                    "Invalid relationship type '{relationship}'. Must be one of: leads_into, prerequisite, complements, alternative, deepens"
                 ))?;
 
             let mut book = store.load_book(&source)?;
@@ -138,7 +137,7 @@ async fn main() -> anyhow::Result<()> {
             });
             store.save_book(&source, &book)?;
             cache.rebuild(&store)?;
-            println!("Connected {} → {}", source, target);
+            println!("Connected {source} → {target}");
         }
         delilah::cli::Command::Import { file } => {
             let filename = file.file_name()
@@ -158,29 +157,29 @@ async fn main() -> anyhow::Result<()> {
             for book in &books {
                 let id = delilah::cli::slugify(&book.title);
                 if store.load_book(&id).is_ok() {
-                    println!("Skipped (exists): {}", id);
+                    println!("Skipped (exists): {id}");
                     continue;
                 }
                 store.save_book(&id, book)?;
                 added += 1;
             }
             cache.rebuild(&store)?;
-            println!("Imported {} books from {}", added, filename);
+            println!("Imported {added} books from {filename}");
         }
         delilah::cli::Command::Search { query } => {
             let results = cache.search(&query)?;
             if results.is_empty() {
-                println!("No books matching '{}'", query);
+                println!("No books matching '{query}'");
             } else {
                 for (id, title, author) in &results {
-                    println!("{:<30} {:<30} {}", id, title, author);
+                    println!("{id:<30} {title:<30} {author}");
                 }
             }
         }
         delilah::cli::Command::Rebuild => {
             cache.rebuild(&store)?;
             let count = store.list_book_ids()?.len();
-            println!("Cache rebuilt with {} books", count);
+            println!("Cache rebuilt with {count} books");
         }
         delilah::cli::Command::Enrich { id, category, all } => {
             let api_key = std::env::var("ANTHROPIC_API_KEY")
@@ -214,7 +213,7 @@ async fn main() -> anyhow::Result<()> {
                 let book = match store.load_book(book_id) {
                     Ok(b) => b,
                     Err(e) => {
-                        println!("✗ {} ({})", book_id, e);
+                        println!("✗ {book_id} ({e})");
                         continue;
                     }
                 };
@@ -231,7 +230,7 @@ async fn main() -> anyhow::Result<()> {
                 let response = match delilah::enrichment::call_claude(&prompt, &api_key, &model).await {
                     Ok(r) => r,
                     Err(e) => {
-                        println!("✗ {} ({})", book_id, e);
+                        println!("✗ {book_id} ({e})");
                         continue;
                     }
                 };
@@ -239,7 +238,7 @@ async fn main() -> anyhow::Result<()> {
                 let enrichment = match delilah::enrichment::parse_enrichment_response(&response) {
                     Ok(e) => e,
                     Err(e) => {
-                        println!("✗ {} ({})", book_id, e);
+                        println!("✗ {book_id} ({e})");
                         continue;
                     }
                 };
@@ -248,8 +247,8 @@ async fn main() -> anyhow::Result<()> {
                 updated_book.enrichment = Some(enrichment);
 
                 match store.save_book(book_id, &updated_book) {
-                    Ok(_) => println!("✓ {}", book_id),
-                    Err(e) => println!("✗ {} ({})", book_id, e),
+                    Ok(_) => println!("✓ {book_id}"),
+                    Err(e) => println!("✗ {book_id} ({e})"),
                 }
             }
         }
@@ -284,28 +283,28 @@ async fn main() -> anyhow::Result<()> {
                     if !profile.goals.is_empty() {
                         println!("Goals:");
                         for goal in &profile.goals {
-                            println!("  - {}", goal);
+                            println!("  - {goal}");
                         }
                     }
                     if let Some(style) = &profile.reading_style {
                         println!("Reading Style:");
                         if let Some(pref) = &style.preference {
-                            println!("  Preference:     {}", pref);
+                            println!("  Preference:     {pref}");
                         }
                         if let Some(len) = &style.session_length {
-                            println!("  Session length: {}", len);
+                            println!("  Session length: {len}");
                         }
                         if let Some(strength) = &style.strength {
-                            println!("  Strength:       {}", strength);
+                            println!("  Strength:       {strength}");
                         }
                         if let Some(weakness) = &style.weakness {
-                            println!("  Weakness:       {}", weakness);
+                            println!("  Weakness:       {weakness}");
                         }
                     }
                     if !profile.observations.is_empty() {
                         println!("Observations:");
                         for obs in &profile.observations {
-                            println!("  - {}", obs);
+                            println!("  - {obs}");
                         }
                     }
                 }

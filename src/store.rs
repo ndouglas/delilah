@@ -22,7 +22,7 @@ impl Store {
     }
 
     fn book_path(&self, id: &str) -> PathBuf {
-        self.books_dir().join(format!("{}.yaml", id))
+        self.books_dir().join(format!("{id}.yaml"))
     }
 
     fn profile_path(&self) -> PathBuf {

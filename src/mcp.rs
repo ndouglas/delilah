@@ -184,7 +184,7 @@ impl DelilahServer {
 
         let lines: Vec<String> = results
             .iter()
-            .map(|(id, title, author)| format!("{:<30} {:<30} {}", id, title, author))
+            .map(|(id, title, author)| format!("{id:<30} {title:<30} {author}"))
             .collect();
         Ok(CallToolResult::success(vec![Content::text(lines.join("\n"))]))
     }
@@ -224,7 +224,7 @@ impl DelilahServer {
 
         let lines: Vec<String> = results
             .iter()
-            .map(|(id, title, author)| format!("{:<30} {:<30} {}", id, title, author))
+            .map(|(id, title, author)| format!("{id:<30} {title:<30} {author}"))
             .collect();
         Ok(CallToolResult::success(vec![Content::text(lines.join("\n"))]))
     }
@@ -248,7 +248,7 @@ impl DelilahServer {
 
         let lines: Vec<String> = neighbors
             .iter()
-            .map(|(target_id, title, rel)| format!("→ {} ({}) — {}", target_id, rel, title))
+            .map(|(target_id, title, rel)| format!("→ {target_id} ({rel}) — {title}"))
             .collect();
         Ok(CallToolResult::success(vec![Content::text(lines.join("\n"))]))
     }
@@ -284,7 +284,7 @@ impl DelilahServer {
 
         let mut cat_lines: Vec<String> = categories
             .iter()
-            .map(|(cat, count)| format!("  {}: {}", cat, count))
+            .map(|(cat, count)| format!("  {cat}: {count}"))
             .collect();
         cat_lines.sort();
 
@@ -332,8 +332,7 @@ impl DelilahServer {
             .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
 
         Ok(CallToolResult::success(vec![Content::text(format!(
-            "Added: {}",
-            id
+            "Added: {id}"
         ))]))
     }
 
@@ -393,7 +392,7 @@ impl DelilahServer {
         // Validate target exists
         self.store
             .load_book(&params.target)
-            .map_err(|e| ErrorData::internal_error(format!("Target book not found: {}", e), None))?;
+            .map_err(|e| ErrorData::internal_error(format!("Target book not found: {e}"), None))?;
 
         let rel: crate::model::book::RelationshipType =
             serde_yaml::from_str(&format!("\"{}\"", params.relationship)).map_err(|_| {
@@ -490,8 +489,7 @@ impl DelilahServer {
             .len();
 
         Ok(CallToolResult::success(vec![Content::text(format!(
-            "Cache rebuilt with {} books",
-            count
+            "Cache rebuilt with {count} books"
         ))]))
     }
 }

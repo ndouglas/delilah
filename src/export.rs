@@ -12,7 +12,7 @@ pub fn format_blog_post(id: &str, book: &Book) -> String {
     if !book.tags.is_empty() {
         post.push_str("tags:\n");
         for tag in &book.tags {
-            post.push_str(&format!("  - \"{}\"\n", tag));
+            post.push_str(&format!("  - \"{tag}\"\n"));
         }
     }
     post.push_str(&format!("category: \"{}\"\n", book.category));
@@ -24,13 +24,13 @@ pub fn format_blog_post(id: &str, book: &Book) -> String {
 
     if let Some(enrichment) = &book.enrichment {
         if let Some(summary) = &enrichment.summary {
-            post.push_str(&format!("## Summary\n\n{}\n\n", summary));
+            post.push_str(&format!("## Summary\n\n{summary}\n\n"));
         }
         if let Some(why) = &enrichment.why_read {
-            post.push_str(&format!("## Why Read This\n\n{}\n\n", why));
+            post.push_str(&format!("## Why Read This\n\n{why}\n\n"));
         }
         if let Some(value) = &enrichment.expected_value {
-            post.push_str(&format!("## What You'll Gain\n\n{}\n\n", value));
+            post.push_str(&format!("## What You'll Gain\n\n{value}\n\n"));
         }
     }
 
@@ -62,11 +62,9 @@ pub fn format_bluesky_post(book: &Book) -> String {
         .and_then(|e| e.why_read.as_deref())
         .unwrap_or("An interesting read.");
 
-    let tags = if !book.tags.is_empty() {
-        format!(" #{}", book.tags.first().unwrap())
-    } else {
-        String::new()
-    };
+    let tags = book.tags.first()
+        .map(|t| format!(" #{t}"))
+        .unwrap_or_default();
 
     let draft = format!(
         "📚 {} by {} — {}{}",
@@ -110,7 +108,7 @@ pub fn format_report(books: &[(String, Book)]) -> String {
     let mut cats: Vec<_> = categories.into_iter().collect();
     cats.sort_by(|a, b| b.1.cmp(&a.1));
     for (cat, count) in &cats {
-        report.push_str(&format!("  {:<30} {}\n", cat, count));
+        report.push_str(&format!("  {cat:<30} {count}\n"));
     }
 
     report.push_str(&format!("\nEnriched: {}/{}\n", enriched, books.len()));
