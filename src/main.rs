@@ -186,7 +186,7 @@ async fn main() -> anyhow::Result<()> {
             let api_key = std::env::var("ANTHROPIC_API_KEY")
                 .map_err(|_| anyhow::anyhow!("ANTHROPIC_API_KEY environment variable not set"))?;
             let model = std::env::var("DELILAH_MODEL")
-                .unwrap_or_else(|_| "claude-sonnet-4-6".to_string());
+                .unwrap_or_else(|_| delilah::enrichment::DEFAULT_MODEL.to_string());
 
             let profile = store.load_profile().unwrap_or_else(|_| delilah::model::profile::Profile {
                 name: "Reader".to_string(),
@@ -286,8 +286,13 @@ async fn main() -> anyhow::Result<()> {
                         }
                     }
                 }
-                Err(_) => {
-                    println!("No profile found. Create a profile.yaml in your data directory.");
+                Err(e) => {
+                    let profile_path = store.data_dir().join("profile.yaml");
+                    if profile_path.exists() {
+                        eprintln!("Error loading profile: {e}");
+                    } else {
+                        println!("No profile found. Create a profile.yaml in your data directory.");
+                    }
                 }
             }
         }

@@ -3,6 +3,8 @@ use crate::model::profile::Profile;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
+pub const DEFAULT_MODEL: &str = "claude-sonnet-4-6";
+
 pub fn build_enrichment_prompt(
     book: &Book,
     profile: &Profile,

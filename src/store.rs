@@ -2,7 +2,7 @@ use crate::model::book::Book;
 use crate::model::profile::Profile;
 use anyhow::{Context, Result};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Store {
     data_dir: PathBuf,
@@ -11,6 +11,10 @@ pub struct Store {
 impl Store {
     pub fn new(data_dir: PathBuf) -> Self {
         Self { data_dir }
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     fn books_dir(&self) -> PathBuf {
