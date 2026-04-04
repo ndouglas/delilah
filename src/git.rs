@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use std::fs;
 use std::path::Path;
 
 pub struct GitRepo {
@@ -41,7 +42,9 @@ impl GitRepo {
     pub fn is_dirty(&self) -> Result<bool> {
         let mut opts = git2::StatusOptions::new();
         opts.include_untracked(true);
-        let statuses = self.repo.statuses(Some(&mut opts))
+        let statuses = self
+            .repo
+            .statuses(Some(&mut opts))
             .context("checking repo status")?;
         Ok(!statuses.is_empty())
     }
@@ -50,7 +53,8 @@ impl GitRepo {
     pub fn stage_and_commit(&self, paths: &[&str], message: &str) -> Result<()> {
         let mut index = self.repo.index().context("opening index")?;
         for path in paths {
-            index.add_path(Path::new(path))
+            index
+                .add_path(Path::new(path))
                 .with_context(|| format!("staging {path}"))?;
         }
         index.write().context("writing index")?;
@@ -58,9 +62,11 @@ impl GitRepo {
         let tree_oid = index.write_tree().context("writing tree")?;
         let tree = self.repo.find_tree(tree_oid).context("finding tree")?;
 
-        let sig = self.repo.signature().or_else(|_|
-            git2::Signature::now("Delilah", "delilah@localhost")
-        ).context("creating signature")?;
+        let sig = self
+            .repo
+            .signature()
+            .or_else(|_| git2::Signature::now("Delilah", "delilah@localhost"))
+            .context("creating signature")?;
 
         let parent = self.repo.head().ok().and_then(|h| h.peel_to_commit().ok());
         let parents: Vec<&git2::Commit> = parent.iter().collect();
@@ -76,7 +82,8 @@ impl GitRepo {
     pub fn stage_deletion_and_commit(&self, paths: &[&str], message: &str) -> Result<()> {
         let mut index = self.repo.index().context("opening index")?;
         for path in paths {
-            index.remove_path(Path::new(path))
+            index
+                .remove_path(Path::new(path))
                 .with_context(|| format!("staging deletion of {path}"))?;
         }
         index.write().context("writing index")?;
@@ -84,9 +91,11 @@ impl GitRepo {
         let tree_oid = index.write_tree().context("writing tree")?;
         let tree = self.repo.find_tree(tree_oid).context("finding tree")?;
 
-        let sig = self.repo.signature().or_else(|_|
-            git2::Signature::now("Delilah", "delilah@localhost")
-        ).context("creating signature")?;
+        let sig = self
+            .repo
+            .signature()
+            .or_else(|_| git2::Signature::now("Delilah", "delilah@localhost"))
+            .context("creating signature")?;
 
         let parent = self.repo.head().ok().and_then(|h| h.peel_to_commit().ok());
         let parents: Vec<&git2::Commit> = parent.iter().collect();
@@ -100,7 +109,9 @@ impl GitRepo {
 
     /// Pull from remote using the git CLI. Uses --strategy-option theirs for LWW.
     pub fn pull(&self) -> Result<()> {
-        let workdir = self.repo.workdir()
+        let workdir = self
+            .repo
+            .workdir()
             .context("repo has no working directory")?;
 
         let output = std::process::Command::new("git")
@@ -118,8 +129,11 @@ impl GitRepo {
 
     /// Push to remote using the git CLI.
     /// Tries `git push` first; if that fails, retries with `--set-upstream origin HEAD`.
+    #[allow(dead_code)]
     pub fn push(&self) -> Result<()> {
-        let workdir = self.repo.workdir()
+        let workdir = self
+            .repo
+            .workdir()
             .context("repo has no working directory")?;
 
         let output = std::process::Command::new("git")
@@ -145,4 +159,34 @@ impl GitRepo {
         }
         Ok(())
     }
+}
+
+/// Collect all files in a directory as paths relative to the root, suitable for staging.
+/// Excludes the .git directory.
+pub fn collect_existing_files(root: &Path) -> Result<Vec<String>> {
+    let mut files = Vec::new();
+    collect_files_recursive(root, root, &mut files)?;
+    Ok(files)
+}
+
+fn collect_files_recursive(root: &Path, dir: &Path, files: &mut Vec<String>) -> Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        if name == ".git" {
+            continue;
+        }
+        if path.is_dir() {
+            collect_files_recursive(root, &path, files)?;
+        } else if let Ok(rel) = path.strip_prefix(root) {
+            if let Some(s) = rel.to_str() {
+                files.push(s.to_string());
+            }
+        }
+    }
+    Ok(())
 }

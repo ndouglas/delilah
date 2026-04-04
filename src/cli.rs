@@ -90,6 +90,17 @@ pub enum Command {
     Profile,
     /// Start the MCP server (stdio transport)
     Serve,
+    /// Initialize a Git repository in the data directory
+    Init {
+        /// Remote repository URL
+        #[arg(long)]
+        remote: Option<String>,
+    },
+    /// Clone a library repository
+    Clone {
+        /// Repository URL or path to clone from
+        url: String,
+    },
 }
 
 pub use crate::util::slugify;

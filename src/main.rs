@@ -2,7 +2,10 @@ use clap::Parser;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "delilah", about = "Personal library manager and reading advisor")]
+#[command(
+    name = "delilah",
+    about = "Personal library manager and reading advisor"
+)]
 struct Cli {
     #[command(subcommand)]
     command: delilah::cli::Command,
@@ -10,19 +13,72 @@ struct Cli {
     /// Path to data directory
     #[arg(long, global = true)]
     data_dir: Option<PathBuf>,
-}
 
-fn default_data_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("delilah")
+    /// Path to config file
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let data_dir = cli.data_dir.unwrap_or_else(default_data_dir);
-    let store = delilah::store::Store::new(data_dir);
+
+    let config_path = cli
+        .config
+        .as_deref()
+        .map(|p| p.to_path_buf())
+        .or_else(delilah::config::default_config_path);
+    let config = delilah::config::Config::load_from(config_path.as_deref())?;
+    let data_dir = delilah::config::resolve_data_dir(cli.data_dir.as_deref(), &config);
+
+    // Handle Init and Clone before constructing Store/Cache
+    match &cli.command {
+        delilah::cli::Command::Init { remote } => {
+            std::fs::create_dir_all(&data_dir)?;
+            let repo = delilah::git::GitRepo::init(&data_dir, remote.as_deref())?;
+
+            let entries = delilah::git::collect_existing_files(&data_dir)?;
+            if !entries.is_empty() {
+                let refs: Vec<&str> = entries.iter().map(|s| s.as_str()).collect();
+                repo.stage_and_commit(&refs, "Initial commit")?;
+            }
+
+            let mut save_config = config.clone();
+            save_config.data_dir = Some(data_dir.clone());
+            if let Some(path) = &config_path {
+                save_config.save_to(path)?;
+            }
+
+            println!("Initialized Git repository in {}", data_dir.display());
+            if remote.is_some() {
+                println!("Remote 'origin' configured.");
+            }
+            return Ok(());
+        }
+        delilah::cli::Command::Clone { url } => {
+            delilah::git::GitRepo::clone(url, &data_dir)?;
+
+            let mut save_config = config.clone();
+            save_config.data_dir = Some(data_dir.clone());
+            if let Some(path) = &config_path {
+                save_config.save_to(path)?;
+            }
+
+            let store = delilah::store::Store::new(data_dir.clone());
+            let cache = delilah::cache::Cache::new_memory()?;
+            cache.rebuild(&store)?;
+            let count = store.list_book_ids()?.len();
+            println!("Cloned into {}", data_dir.display());
+            println!("Cache rebuilt with {count} books");
+            return Ok(());
+        }
+        _ => {}
+    }
+
+    let store = delilah::store::Store::new_with_sync_timeout(
+        data_dir.clone(),
+        config.git.sync_timeout_secs,
+    );
     let cache = delilah::cache::Cache::new_memory()?;
 
     // Rebuild cache on startup if books exist
@@ -31,7 +87,12 @@ async fn main() -> anyhow::Result<()> {
     }
 
     match cli.command {
-        delilah::cli::Command::Add { title, author, category, genre } => {
+        delilah::cli::Command::Add {
+            title,
+            author,
+            category,
+            genre,
+        } => {
             let id = delilah::cli::slugify(&title);
             let book = delilah::model::book::Book {
                 title,
@@ -52,10 +113,7 @@ async fn main() -> anyhow::Result<()> {
             println!("Added: {id}");
         }
         delilah::cli::Command::List { category, tag } => {
-            let results = cache.list_books(
-                category.as_deref(),
-                tag.as_deref(),
-            )?;
+            let results = cache.list_books(category.as_deref(), tag.as_deref())?;
             if results.is_empty() {
                 println!("No books found.");
             } else {
@@ -102,7 +160,10 @@ async fn main() -> anyhow::Result<()> {
             if !book.connections.is_empty() {
                 println!("\n--- Connections ---");
                 for conn in &book.connections {
-                    println!("  → {} ({:?}): {}", conn.target, conn.relationship, conn.reason);
+                    println!(
+                        "  → {} ({:?}): {}",
+                        conn.target, conn.relationship, conn.reason
+                    );
                 }
             }
             if !book.notes.is_empty() {
@@ -121,7 +182,12 @@ async fn main() -> anyhow::Result<()> {
             store.save_book(&id, &book)?;
             println!("Note added to {id}");
         }
-        delilah::cli::Command::Connect { source, target, relationship, reason } => {
+        delilah::cli::Command::Connect {
+            source,
+            target,
+            relationship,
+            reason,
+        } => {
             store.load_book(&target)?;
 
             let rel: delilah::model::book::RelationshipType = serde_yaml::from_str(&format!("\"{relationship}\""))
@@ -140,9 +206,7 @@ async fn main() -> anyhow::Result<()> {
             println!("Connected {source} → {target}");
         }
         delilah::cli::Command::Import { file } => {
-            let filename = file.file_name()
-                .and_then(|f| f.to_str())
-                .unwrap_or("");
+            let filename = file.file_name().and_then(|f| f.to_str()).unwrap_or("");
             let contents = std::fs::read_to_string(&file)?;
 
             if filename.ends_with(".csv") {
@@ -187,20 +251,24 @@ async fn main() -> anyhow::Result<()> {
             let model = std::env::var("DELILAH_MODEL")
                 .unwrap_or_else(|_| delilah::enrichment::DEFAULT_MODEL.to_string());
 
-            let profile = store.load_profile().unwrap_or_else(|_| delilah::model::profile::Profile {
-                name: "Reader".to_string(),
-                background: "A curious reader".to_string(),
-                goals: vec![],
-                reading_style: None,
-                observations: vec![],
-            });
+            let profile =
+                store
+                    .load_profile()
+                    .unwrap_or_else(|_| delilah::model::profile::Profile {
+                        name: "Reader".to_string(),
+                        background: "A curious reader".to_string(),
+                        goals: vec![],
+                        reading_style: None,
+                        observations: vec![],
+                    });
 
             let book_ids: Vec<String> = if let Some(book_id) = id {
                 vec![book_id]
             } else if all {
                 store.list_book_ids()?
             } else if let Some(cat) = category {
-                store.load_all_books()?
+                store
+                    .load_all_books()?
                     .into_iter()
                     .filter(|(_, b)| b.category == cat)
                     .map(|(id, _)| id)
@@ -218,22 +286,28 @@ async fn main() -> anyhow::Result<()> {
                     }
                 };
 
-                let neighbors: Vec<(String, String)> = book.connections.iter()
+                let neighbors: Vec<(String, String)> = book
+                    .connections
+                    .iter()
                     .filter_map(|conn| {
-                        store.load_book(&conn.target).ok()
+                        store
+                            .load_book(&conn.target)
+                            .ok()
                             .map(|b| (conn.target.clone(), b.title))
                     })
                     .collect();
 
-                let prompt = delilah::enrichment::build_enrichment_prompt(&book, &profile, &neighbors);
+                let prompt =
+                    delilah::enrichment::build_enrichment_prompt(&book, &profile, &neighbors);
 
-                let response = match delilah::enrichment::call_claude(&prompt, &api_key, &model).await {
-                    Ok(r) => r,
-                    Err(e) => {
-                        println!("✗ {book_id} ({e})");
-                        continue;
-                    }
-                };
+                let response =
+                    match delilah::enrichment::call_claude(&prompt, &api_key, &model).await {
+                        Ok(r) => r,
+                        Err(e) => {
+                            println!("✗ {book_id} ({e})");
+                            continue;
+                        }
+                    };
 
                 let enrichment = match delilah::enrichment::parse_enrichment_response(&response) {
                     Ok(e) => e,
@@ -275,48 +349,50 @@ async fn main() -> anyhow::Result<()> {
             let server = delilah::mcp::DelilahServer::new(store_arc, mcp_cache);
             server.start().await?;
         }
-        delilah::cli::Command::Profile => {
-            match store.load_profile() {
-                Ok(profile) => {
-                    println!("Name:       {}", profile.name);
-                    println!("Background: {}", profile.background);
-                    if !profile.goals.is_empty() {
-                        println!("Goals:");
-                        for goal in &profile.goals {
-                            println!("  - {goal}");
-                        }
-                    }
-                    if let Some(style) = &profile.reading_style {
-                        println!("Reading Style:");
-                        if let Some(pref) = &style.preference {
-                            println!("  Preference:     {pref}");
-                        }
-                        if let Some(len) = &style.session_length {
-                            println!("  Session length: {len}");
-                        }
-                        if let Some(strength) = &style.strength {
-                            println!("  Strength:       {strength}");
-                        }
-                        if let Some(weakness) = &style.weakness {
-                            println!("  Weakness:       {weakness}");
-                        }
-                    }
-                    if !profile.observations.is_empty() {
-                        println!("Observations:");
-                        for obs in &profile.observations {
-                            println!("  - {obs}");
-                        }
+        delilah::cli::Command::Profile => match store.load_profile() {
+            Ok(profile) => {
+                println!("Name:       {}", profile.name);
+                println!("Background: {}", profile.background);
+                if !profile.goals.is_empty() {
+                    println!("Goals:");
+                    for goal in &profile.goals {
+                        println!("  - {goal}");
                     }
                 }
-                Err(e) => {
-                    let profile_path = store.data_dir().join("profile.yaml");
-                    if profile_path.exists() {
-                        eprintln!("Error loading profile: {e}");
-                    } else {
-                        println!("No profile found. Create a profile.yaml in your data directory.");
+                if let Some(style) = &profile.reading_style {
+                    println!("Reading Style:");
+                    if let Some(pref) = &style.preference {
+                        println!("  Preference:     {pref}");
+                    }
+                    if let Some(len) = &style.session_length {
+                        println!("  Session length: {len}");
+                    }
+                    if let Some(strength) = &style.strength {
+                        println!("  Strength:       {strength}");
+                    }
+                    if let Some(weakness) = &style.weakness {
+                        println!("  Weakness:       {weakness}");
+                    }
+                }
+                if !profile.observations.is_empty() {
+                    println!("Observations:");
+                    for obs in &profile.observations {
+                        println!("  - {obs}");
                     }
                 }
             }
+            Err(e) => {
+                let profile_path = store.data_dir().join("profile.yaml");
+                if profile_path.exists() {
+                    eprintln!("Error loading profile: {e}");
+                } else {
+                    println!("No profile found. Create a profile.yaml in your data directory.");
+                }
+            }
+        },
+        // Already handled above with early return
+        delilah::cli::Command::Init { .. } | delilah::cli::Command::Clone { .. } => {
+            unreachable!("Init and Clone are handled before Store construction")
         }
     }
 
