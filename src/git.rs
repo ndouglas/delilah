@@ -72,6 +72,32 @@ impl GitRepo {
         Ok(())
     }
 
+    /// Stage file deletions (by removing from index) and commit.
+    pub fn stage_deletion_and_commit(&self, paths: &[&str], message: &str) -> Result<()> {
+        let mut index = self.repo.index().context("opening index")?;
+        for path in paths {
+            index.remove_path(Path::new(path))
+                .with_context(|| format!("staging deletion of {path}"))?;
+        }
+        index.write().context("writing index")?;
+
+        let tree_oid = index.write_tree().context("writing tree")?;
+        let tree = self.repo.find_tree(tree_oid).context("finding tree")?;
+
+        let sig = self.repo.signature().or_else(|_|
+            git2::Signature::now("Delilah", "delilah@localhost")
+        ).context("creating signature")?;
+
+        let parent = self.repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let parents: Vec<&git2::Commit> = parent.iter().collect();
+
+        self.repo
+            .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+            .context("creating commit")?;
+
+        Ok(())
+    }
+
     /// Pull from remote using the git CLI. Uses --strategy-option theirs for LWW.
     pub fn pull(&self) -> Result<()> {
         let workdir = self.repo.workdir()

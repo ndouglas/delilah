@@ -1,16 +1,20 @@
+use crate::git::GitRepo;
 use crate::model::book::Book;
 use crate::model::profile::Profile;
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub struct Store {
     data_dir: PathBuf,
+    git: Mutex<Option<GitRepo>>,
 }
 
 impl Store {
     pub fn new(data_dir: PathBuf) -> Self {
-        Self { data_dir }
+        let git = GitRepo::open(&data_dir);
+        Self { data_dir, git: Mutex::new(git) }
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -34,6 +38,10 @@ impl Store {
         fs::create_dir_all(&dir).context("creating books directory")?;
         let yaml = serde_yaml::to_string(book).context("serializing book")?;
         fs::write(self.book_path(id), yaml).context("writing book file")?;
+        if let Some(git) = self.git.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let rel_path = format!("books/{id}.yaml");
+            git.stage_and_commit(&[&rel_path], &format!("Update {id}"))?;
+        }
         Ok(())
     }
 
@@ -78,6 +86,10 @@ impl Store {
         let path = self.book_path(id);
         fs::remove_file(&path)
             .with_context(|| format!("deleting book file: {}", path.display()))?;
+        if let Some(git) = self.git.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            let rel_path = format!("books/{id}.yaml");
+            git.stage_deletion_and_commit(&[&rel_path], &format!("Delete {id}"))?;
+        }
         Ok(())
     }
 
@@ -85,6 +97,9 @@ impl Store {
         fs::create_dir_all(&self.data_dir).context("creating data directory")?;
         let yaml = serde_yaml::to_string(profile).context("serializing profile")?;
         fs::write(self.profile_path(), yaml).context("writing profile file")?;
+        if let Some(git) = self.git.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            git.stage_and_commit(&["profile.yaml"], "Update profile")?;
+        }
         Ok(())
     }
 
