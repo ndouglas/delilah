@@ -129,7 +129,6 @@ impl GitRepo {
 
     /// Push to remote using the git CLI.
     /// Tries `git push` first; if that fails, retries with `--set-upstream origin HEAD`.
-    #[allow(dead_code)]
     pub fn push(&self) -> Result<()> {
         let workdir = self
             .repo

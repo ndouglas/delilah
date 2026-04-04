@@ -68,6 +68,10 @@ impl Store {
 
         if let Err(e) = git.pull() {
             eprintln!("Warning: git pull failed (continuing): {e}");
+        } else {
+            drop(git_guard);
+            let mut last = self.last_sync.lock().unwrap_or_else(|e| e.into_inner());
+            *last = Some(Instant::now());
         }
     }
 
