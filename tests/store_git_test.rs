@@ -78,3 +78,36 @@ fn test_store_works_without_git_repo() {
     let loaded = store.load_book("test-book").unwrap();
     assert_eq!(loaded.title, "Test Book");
 }
+
+#[test]
+fn test_save_book_pushes_to_remote() {
+    // Set up bare remote
+    let bare_dir = TempDir::new().unwrap();
+    git2::Repository::init_bare(bare_dir.path()).unwrap();
+
+    // Set up local repo with remote
+    let local_dir = TempDir::new().unwrap();
+    let git_repo = delilah::git::GitRepo::init(
+        local_dir.path(),
+        Some(bare_dir.path().to_str().unwrap()),
+    ).unwrap();
+
+    // Need an initial commit + push to set up tracking
+    std::fs::write(local_dir.path().join(".gitkeep"), "").unwrap();
+    git_repo.stage_and_commit(&[".gitkeep"], "Initial commit").unwrap();
+    git_repo.push().unwrap();
+
+    // Now use Store with sync_timeout_secs = 0 (always sync)
+    let store = Store::new_with_sync_timeout(local_dir.path().to_path_buf(), 0);
+    store.save_book("test-book", &make_test_book("Test Book", "testing")).unwrap();
+
+    // Clone elsewhere and verify the book arrived
+    let verify_dir = TempDir::new().unwrap();
+    delilah::git::GitRepo::clone(
+        bare_dir.path().to_str().unwrap(),
+        verify_dir.path(),
+    ).unwrap();
+    let verify_store = Store::new(verify_dir.path().to_path_buf());
+    let book = verify_store.load_book("test-book").unwrap();
+    assert_eq!(book.title, "Test Book");
+}

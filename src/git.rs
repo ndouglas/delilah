@@ -117,6 +117,7 @@ impl GitRepo {
     }
 
     /// Push to remote using the git CLI.
+    /// Tries `git push` first; if that fails, retries with `--set-upstream origin HEAD`.
     pub fn push(&self) -> Result<()> {
         let workdir = self.repo.workdir()
             .context("repo has no working directory")?;
@@ -126,6 +127,17 @@ impl GitRepo {
             .current_dir(workdir)
             .output()
             .context("running git push")?;
+
+        if output.status.success() {
+            return Ok(());
+        }
+
+        // If that fails, try setting upstream
+        let output = std::process::Command::new("git")
+            .args(["push", "--set-upstream", "origin", "HEAD"])
+            .current_dir(workdir)
+            .output()
+            .context("running git push --set-upstream")?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
