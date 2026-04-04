@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod git;
 pub mod cli;
 pub mod config;
 pub mod enrichment;

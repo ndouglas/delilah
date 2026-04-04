@@ -1,0 +1,110 @@
+use anyhow::{Context, Result};
+use std::path::Path;
+
+pub struct GitRepo {
+    repo: git2::Repository,
+}
+
+impl GitRepo {
+    /// Initialize a new Git repository. Optionally add a remote named "origin".
+    pub fn init(path: &Path, remote_url: Option<&str>) -> Result<Self> {
+        let repo = git2::Repository::init(path)
+            .with_context(|| format!("initializing git repo at {}", path.display()))?;
+
+        if let Some(url) = remote_url {
+            repo.remote("origin", url)
+                .with_context(|| format!("adding remote: {url}"))?;
+        }
+
+        Ok(Self { repo })
+    }
+
+    /// Open an existing Git repository. Returns None if the directory is not a repo.
+    pub fn open(path: &Path) -> Option<Self> {
+        git2::Repository::open(path).ok().map(|repo| Self { repo })
+    }
+
+    /// Clone a repository from a URL into the given path.
+    pub fn clone(url: &str, into: &Path) -> Result<Self> {
+        let repo = git2::build::RepoBuilder::new()
+            .clone(url, into)
+            .with_context(|| format!("cloning {url} into {}", into.display()))?;
+        Ok(Self { repo })
+    }
+
+    /// Check if a remote named "origin" is configured.
+    pub fn has_remote(&self) -> bool {
+        self.repo.find_remote("origin").is_ok()
+    }
+
+    /// Check if the working directory has uncommitted or untracked changes.
+    pub fn is_dirty(&self) -> Result<bool> {
+        let mut opts = git2::StatusOptions::new();
+        opts.include_untracked(true);
+        let statuses = self.repo.statuses(Some(&mut opts))
+            .context("checking repo status")?;
+        Ok(!statuses.is_empty())
+    }
+
+    /// Stage the given paths (relative to repo root) and create a commit.
+    pub fn stage_and_commit(&self, paths: &[&str], message: &str) -> Result<()> {
+        let mut index = self.repo.index().context("opening index")?;
+        for path in paths {
+            index.add_path(Path::new(path))
+                .with_context(|| format!("staging {path}"))?;
+        }
+        index.write().context("writing index")?;
+
+        let tree_oid = index.write_tree().context("writing tree")?;
+        let tree = self.repo.find_tree(tree_oid).context("finding tree")?;
+
+        let sig = self.repo.signature().or_else(|_|
+            git2::Signature::now("Delilah", "delilah@localhost")
+        ).context("creating signature")?;
+
+        let parent = self.repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let parents: Vec<&git2::Commit> = parent.iter().collect();
+
+        self.repo
+            .commit(Some("HEAD"), &sig, &sig, message, &tree, &parents)
+            .context("creating commit")?;
+
+        Ok(())
+    }
+
+    /// Pull from remote using the git CLI. Uses --strategy-option theirs for LWW.
+    pub fn pull(&self) -> Result<()> {
+        let workdir = self.repo.workdir()
+            .context("repo has no working directory")?;
+
+        let output = std::process::Command::new("git")
+            .args(["pull", "--strategy-option", "theirs"])
+            .current_dir(workdir)
+            .output()
+            .context("running git pull")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!("git pull failed: {stderr}");
+        }
+        Ok(())
+    }
+
+    /// Push to remote using the git CLI.
+    pub fn push(&self) -> Result<()> {
+        let workdir = self.repo.workdir()
+            .context("repo has no working directory")?;
+
+        let output = std::process::Command::new("git")
+            .args(["push"])
+            .current_dir(workdir)
+            .output()
+            .context("running git push")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!("git push failed: {stderr}");
+        }
+        Ok(())
+    }
+}
