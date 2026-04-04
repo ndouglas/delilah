@@ -5,6 +5,7 @@ A personal library manager and reading advisor. Track your books, connect relate
 ## Features
 
 - **YAML-based storage** — each book is a human-readable file, no external database needed
+- **Git sync** — auto-commit and push every change; sync your library across machines
 - **Book graph** — connect books with relationships (prerequisite, complements, deepens, etc.)
 - **AI enrichment** — generate summaries, difficulty ratings, and reading time estimates via the Claude API
 - **Import/export** — bring in books from Markdown or Goodreads CSV; export as Hugo blog posts or BlueSky threads
@@ -44,6 +45,20 @@ delilah enrich designing-data-intensive-applications
 # Library overview
 delilah report
 ```
+
+## Git Sync
+
+Delilah can automatically version-control and sync your library via Git.
+
+```bash
+# Initialize a new library with Git
+delilah init --remote git@github.com:you/library.git
+
+# Or clone an existing library
+delilah clone git@github.com:you/library.git
+```
+
+Every add, note, connect, and enrich auto-commits and pushes. Conflicts are resolved with last-write-wins (the remote version wins, and the local version is preserved in Git history).
 
 ## MCP Server
 
